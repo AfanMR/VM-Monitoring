@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Vortex Infinity | Next-Gen VM Monitoring</title>
+    <title>VM Monitoring | Grafana Intelligence</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
@@ -18,13 +18,33 @@
                 <h1>VM<span>Monitoring</span></h1>
                 <div class="subtitle">
                     <div class="live-pulse"></div>
-                    REAL-TIME NODE TELEMETRY ACTIVE
+                    DIREKTORAT DATA DAN KOMPUTASI
                 </div>
             </div>
             <button class="add-btn" onclick="toggleModal(true)">
-                <i data-lucide="plus"></i> REGISTER NEW NODE
+                <i data-lucide="plus"></i> REGISTER NODE
             </button>
         </header>
+
+        <!-- Grafana Style Stats Panels -->
+        <div class="stats-overview">
+            <div class="stat-card">
+                <div id="stat-total" class="stat-value">0</div>
+                <div class="stat-label">Total Managed Nodes</div>
+            </div>
+            <div class="stat-card">
+                <div id="stat-online" class="stat-value stat-success">0</div>
+                <div class="stat-label">Active Connections</div>
+            </div>
+            <div class="stat-card">
+                <div id="stat-latency" class="stat-value">0ms</div>
+                <div class="stat-label">Avg Global Latency</div>
+            </div>
+            <div class="stat-card stat-alert-card">
+                <div id="stat-alerts" class="stat-value stat-alert">0</div>
+                <div class="stat-label">Active System Alerts</div>
+            </div>
+        </div>
 
         <div id="vm-grid" class="dashboard-grid">
             <!-- Dynamic Nodes -->
@@ -38,7 +58,7 @@
             <form id="addVmForm">
                 <div class="input-group">
                     <label>Node Designation</label>
-                    <input type="text" id="vmName" placeholder="e.g. Hyper-V Cluster Alpha" required>
+                    <input type="text" id="vmName" placeholder="e.g. Cluster-Alpha-01" required>
                 </div>
                 <div class="input-group">
                     <label>Network Address (IP/Host)</label>
@@ -57,12 +77,12 @@
                     <input type="text" id="vmOs" placeholder="Ubuntu 24.04 LTS" required>
                 </div>
                 <button type="submit" class="add-btn" style="width: 100%; justify-content: center; margin-top: 2rem;">
-                    DEPLOY MONITORING AGENT
+                    DEPLOY AGENT
                 </button>
                 <button type="button" class="action-btn"
                     style="width: 100%; margin-top: 1rem; border: none; background: transparent;"
                     onclick="toggleModal(false)">
-                    ABORT OPERATION
+                    CANCEL
                 </button>
             </form>
         </div>
@@ -72,6 +92,7 @@
 
     <script>
         let charts = {};
+        let gauges = {};
 
         function toggleModal(show) {
             document.getElementById('addModal').style.display = show ? 'flex' : 'none';
@@ -81,9 +102,26 @@
             try {
                 const response = await fetch('/api/status');
                 const vms = await response.json();
+                updateGlobalStats(vms);
                 renderVMs(vms);
                 checkAlerts(vms);
             } catch (e) { console.error("Telemetry failure", e); }
+        }
+
+        function updateGlobalStats(vms) {
+            const total = vms.length;
+            const online = vms.filter(v => v.status === 'Online').length;
+            const avgLat = vms.length ? (vms.reduce((acc, v) => acc + (v.latency || 0), 0) / vms.length).toFixed(1) : 0;
+            const alerts = vms.filter(v => v.resources.disk > 90 || v.status === 'Offline').length;
+
+            document.getElementById('stat-total').innerText = total;
+            document.getElementById('stat-online').innerText = online;
+            document.getElementById('stat-latency').innerText = avgLat + 'ms';
+            document.getElementById('stat-alerts').innerText = alerts;
+
+            const alertCard = document.querySelector('.stat-alert-card');
+            if (alerts > 0) alertCard.classList.add('stat-alert');
+            else alertCard.classList.remove('stat-alert');
         }
 
         function renderVMs(vms) {
@@ -94,6 +132,7 @@
                 if (!card) {
                     card = createCard(vm);
                     grid.appendChild(card);
+                    initGauges(vm);
                     initChart(vm);
                 }
                 updateCard(vm);
@@ -114,15 +153,20 @@
                     <div id="status-${vm.id}" class="status-badge">SYNCING...</div>
                 </div>
 
+                <div class="gauges-row">
+                    <div class="gauge-item">
+                        <canvas id="gauge-cpu-${vm.id}" class="gauge-canvas"></canvas>
+                        <div class="gauge-label" id="cpu-label-${vm.id}">0%</div>
+                        <div class="gauge-title">CPU LOAD</div>
+                    </div>
+                    <div class="gauge-item">
+                        <canvas id="gauge-ram-${vm.id}" class="gauge-canvas"></canvas>
+                        <div class="gauge-label" id="ram-label-${vm.id}">0%</div>
+                        <div class="gauge-title">MEM USAGE</div>
+                    </div>
+                </div>
+
                 <div class="usage-container">
-                    <div class="usage-item">
-                        <div class="usage-info"><span>CPU UTILIZATION</span><span id="cpu-val-${vm.id}">0%</span></div>
-                        <div class="progress-bar"><div id="cpu-bar-${vm.id}" class="progress-fill fill-cpu" style="width: 0%"></div></div>
-                    </div>
-                    <div class="usage-item">
-                        <div class="usage-info"><span>MEMORY ALLOCATION</span><span id="ram-val-${vm.id}">0%</span></div>
-                        <div class="progress-bar"><div id="ram-bar-${vm.id}" class="progress-fill fill-ram" style="width: 0%"></div></div>
-                    </div>
                     <div class="usage-item">
                         <div class="usage-info"><span>STORAGE CAPACITY</span><span id="disk-val-${vm.id}">0%</span></div>
                         <div class="progress-bar"><div id="disk-bar-${vm.id}" class="progress-fill fill-disk" style="width: 0%"></div></div>
@@ -135,10 +179,10 @@
 
                 <div class="card-actions">
                     <button class="action-btn" onclick="downloadChart(${vm.id})">
-                        <i data-lucide="download-cloud" size="16"></i> EXPORT DATA
+                        <i data-lucide="download-cloud" size="16"></i> EXPORT
                     </button>
                     <button class="action-btn btn-delete" onclick="deleteVm(${vm.id})">
-                        <i data-lucide="shield-off" size="16"></i> DISCONNECT
+                        <i data-lucide="trash" size="16"></i> REMOVE
                     </button>
                 </div>
             `;
@@ -150,17 +194,59 @@
             statusEl.innerText = vm.status.toUpperCase();
             statusEl.className = `status-badge ${vm.status === 'Online' ? 'status-online' : 'status-offline'}`;
 
-            document.getElementById(`cpu-val-${vm.id}`).innerText = vm.resources.cpu + '%';
-            document.getElementById(`cpu-bar-${vm.id}`).style.width = vm.resources.cpu + '%';
-            document.getElementById(`ram-val-${vm.id}`).innerText = vm.resources.ram + '%';
-            document.getElementById(`ram-bar-${vm.id}`).style.width = vm.resources.ram + '%';
+            document.getElementById(`cpu-label-${vm.id}`).innerText = vm.resources.cpu + '%';
+            document.getElementById(`ram-label-${vm.id}`).innerText = vm.resources.ram + '%';
             document.getElementById(`disk-val-${vm.id}`).innerText = vm.resources.disk + '%';
             document.getElementById(`disk-bar-${vm.id}`).style.width = vm.resources.disk + '%';
+
+            // Update Gauges
+            if (gauges[vm.id]) {
+                const cpuColor = vm.resources.cpu > 80 ? '#ff007a' : '#00d2ff';
+                const ramColor = vm.resources.ram > 80 ? '#ff007a' : '#7f00ff';
+
+                updateGauge(gauges[vm.id].cpu, vm.resources.cpu, cpuColor);
+                updateGauge(gauges[vm.id].ram, vm.resources.ram, ramColor);
+            }
 
             if (charts[vm.id]) {
                 charts[vm.id].data.datasets[0].data = vm.history;
                 charts[vm.id].update('none');
             }
+        }
+
+        function initGauges(vm) {
+            gauges[vm.id] = {
+                cpu: createGaugeInstance(`gauge-cpu-${vm.id}`, '#00d2ff'),
+                ram: createGaugeInstance(`gauge-ram-${vm.id}`, '#7f00ff')
+            };
+        }
+
+        function createGaugeInstance(id, color) {
+            const ctx = document.getElementById(id).getContext('2d');
+            return new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    datasets: [{
+                        data: [0, 100],
+                        backgroundColor: [color, 'rgba(255,255,255,0.05)'],
+                        borderWidth: 0,
+                        circumference: 240,
+                        rotation: 240,
+                    }]
+                },
+                options: {
+                    cutout: '80%',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false }, tooltip: { enabled: false } }
+                }
+            });
+        }
+
+        function updateGauge(gauge, value, color) {
+            gauge.data.datasets[0].data = [value, 100 - value];
+            gauge.data.datasets[0].backgroundColor[0] = color;
+            gauge.update('none');
         }
 
         function initChart(vm) {
@@ -180,7 +266,7 @@
                         backgroundColor: gradient,
                         fill: true,
                         tension: 0.4,
-                        borderWidth: 3,
+                        borderWidth: 2,
                         pointRadius: 0
                     }]
                 },
@@ -189,11 +275,7 @@
                     maintainAspectRatio: false,
                     plugins: { legend: { display: false } },
                     scales: {
-                        y: {
-                            display: false,
-                            min: 0,
-                            grid: { display: false }
-                        },
+                        y: { display: false, min: 0 },
                         x: { display: false }
                     }
                 }
@@ -209,7 +291,7 @@
         }
 
         function showToast(msg) {
-            if (document.querySelector('.toast')) return; // Prevent spam
+            if (document.querySelector('.toast')) return;
             const container = document.getElementById('toast-container');
             const toast = document.createElement('div');
             toast.className = 'toast';
@@ -225,25 +307,16 @@
             link.download = `TELEMETRY_LOG_${id}.png`;
             link.href = canvas.toDataURL('image/png');
             link.click();
-            Swal.fire({
-                title: 'DATA EXPORTED',
-                text: 'Telemetry logs saved to local storage',
-                icon: 'success',
-                background: '#0d1117',
-                color: '#fff',
-                confirmButtonColor: '#00d2ff'
-            });
         }
 
         async function deleteVm(id) {
             const res = await Swal.fire({
                 title: 'DISCONNECT NODE?',
-                text: "Telemetry link will be permanently severed.",
                 icon: 'warning',
                 showCancelButton: true,
                 confirmButtonColor: '#ff007a',
                 cancelButtonColor: '#94a3b8',
-                confirmButtonText: 'YES, DISCONNECT',
+                confirmButtonText: 'YES, REMOVE',
                 background: '#0d1117',
                 color: '#fff'
             });
@@ -252,6 +325,7 @@
                 await fetch(`/api/vms/${id}`, { method: 'DELETE' });
                 document.getElementById(`vm-${id}`).remove();
                 delete charts[id];
+                delete gauges[id];
             }
         }
 
@@ -273,13 +347,6 @@
             toggleModal(false);
             document.getElementById('addVmForm').reset();
             fetchStatus();
-            Swal.fire({
-                title: 'NODE REGISTERED',
-                text: 'Instance connected to central telemetry',
-                icon: 'success',
-                background: '#0d1117',
-                color: '#fff'
-            });
         };
 
         fetchStatus();
