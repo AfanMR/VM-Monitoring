@@ -1,0 +1,5 @@
+flask
+python-ping
+psutil
+flask-cors
+flask-sqlalchemy

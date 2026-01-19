@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vortex Infinity | Next-Gen VM Monitoring</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+</head>
+
+<body>
+    <div class="container">
+        <header>
+            <div class="logo-section">
+                <h1>VM<span>Monitoring</span></h1>
+                <div class="subtitle">
+                    <div class="live-pulse"></div>
+                    REAL-TIME NODE TELEMETRY ACTIVE
+                </div>
+            </div>
+            <button class="add-btn" onclick="toggleModal(true)">
+                <i data-lucide="plus"></i> REGISTER NEW NODE
+            </button>
+        </header>
+
+        <div id="vm-grid" class="dashboard-grid">
+            <!-- Dynamic Nodes -->
+        </div>
+    </div>
+
+    <!-- Register Modal -->
+    <div id="addModal" class="modal">
+        <div class="modal-content">
+            <h2>Register New Instance</h2>
+            <form id="addVmForm">
+                <div class="input-group">
+                    <label>Node Designation</label>
+                    <input type="text" id="vmName" placeholder="e.g. Hyper-V Cluster Alpha" required>
+                </div>
+                <div class="input-group">
+                    <label>Network Address (IP/Host)</label>
+                    <input type="text" id="vmIp" placeholder="10.0.0.125" required>
+                </div>
+                <div class="input-group">
+                    <label>Operational Environment</label>
+                    <select id="vmType">
+                        <option value="Production">Main Production</option>
+                        <option value="Staging">Internal Staging</option>
+                        <option value="Development">Sandbox Dev</option>
+                    </select>
+                </div>
+                <div class="input-group">
+                    <label>Ecosystem / OS</label>
+                    <input type="text" id="vmOs" placeholder="Ubuntu 24.04 LTS" required>
+                </div>
+                <button type="submit" class="add-btn" style="width: 100%; justify-content: center; margin-top: 2rem;">
+                    DEPLOY MONITORING AGENT
+                </button>
+                <button type="button" class="action-btn"
+                    style="width: 100%; margin-top: 1rem; border: none; background: transparent;"
+                    onclick="toggleModal(false)">
+                    ABORT OPERATION
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div id="toast-container"></div>
+
+    <script>
+        let charts = {};
+
+        function toggleModal(show) {
+            document.getElementById('addModal').style.display = show ? 'flex' : 'none';
+        }
+
+        async function fetchStatus() {
+            try {
+                const response = await fetch('/api/status');
+                const vms = await response.json();
+                renderVMs(vms);
+                checkAlerts(vms);
+            } catch (e) { console.error("Telemetry failure", e); }
+        }
+
+        function renderVMs(vms) {
+            const grid = document.getElementById('vm-grid');
+
+            vms.forEach(vm => {
+                let card = document.getElementById(`vm-${vm.id}`);
+                if (!card) {
+                    card = createCard(vm);
+                    grid.appendChild(card);
+                    initChart(vm);
+                }
+                updateCard(vm);
+            });
+            lucide.createIcons();
+        }
+
+        function createCard(vm) {
+            const div = document.createElement('div');
+            div.id = `vm-${vm.id}`;
+            div.className = 'vm-card';
+            div.innerHTML = `
+                <div class="vm-header">
+                    <div>
+                        <div class="vm-title">${vm.name}</div>
+                        <div class="vm-ip"><i data-lucide="globe" size="14"></i> ${vm.ip} <span class="type-tag">${vm.type}</span></div>
+                    </div>
+                    <div id="status-${vm.id}" class="status-badge">SYNCING...</div>
+                </div>
+
+                <div class="usage-container">
+                    <div class="usage-item">
+                        <div class="usage-info"><span>CPU UTILIZATION</span><span id="cpu-val-${vm.id}">0%</span></div>
+                        <div class="progress-bar"><div id="cpu-bar-${vm.id}" class="progress-fill fill-cpu" style="width: 0%"></div></div>
+                    </div>
+                    <div class="usage-item">
+                        <div class="usage-info"><span>MEMORY ALLOCATION</span><span id="ram-val-${vm.id}">0%</span></div>
+                        <div class="progress-bar"><div id="ram-bar-${vm.id}" class="progress-fill fill-ram" style="width: 0%"></div></div>
+                    </div>
+                    <div class="usage-item">
+                        <div class="usage-info"><span>STORAGE CAPACITY</span><span id="disk-val-${vm.id}">0%</span></div>
+                        <div class="progress-bar"><div id="disk-bar-${vm.id}" class="progress-fill fill-disk" style="width: 0%"></div></div>
+                    </div>
+                </div>
+
+                <div class="chart-wrapper">
+                    <canvas id="chart-${vm.id}"></canvas>
+                </div>
+
+                <div class="card-actions">
+                    <button class="action-btn" onclick="downloadChart(${vm.id})">
+                        <i data-lucide="download-cloud" size="16"></i> EXPORT DATA
+                    </button>
+                    <button class="action-btn btn-delete" onclick="deleteVm(${vm.id})">
+                        <i data-lucide="shield-off" size="16"></i> DISCONNECT
+                    </button>
+                </div>
+            `;
+            return div;
+        }
+
+        function updateCard(vm) {
+            const statusEl = document.getElementById(`status-${vm.id}`);
+            statusEl.innerText = vm.status.toUpperCase();
+            statusEl.className = `status-badge ${vm.status === 'Online' ? 'status-online' : 'status-offline'}`;
+
+            document.getElementById(`cpu-val-${vm.id}`).innerText = vm.resources.cpu + '%';
+            document.getElementById(`cpu-bar-${vm.id}`).style.width = vm.resources.cpu + '%';
+            document.getElementById(`ram-val-${vm.id}`).innerText = vm.resources.ram + '%';
+            document.getElementById(`ram-bar-${vm.id}`).style.width = vm.resources.ram + '%';
+            document.getElementById(`disk-val-${vm.id}`).innerText = vm.resources.disk + '%';
+            document.getElementById(`disk-bar-${vm.id}`).style.width = vm.resources.disk + '%';
+
+            if (charts[vm.id]) {
+                charts[vm.id].data.datasets[0].data = vm.history;
+                charts[vm.id].update('none');
+            }
+        }
+
+        function initChart(vm) {
+            const ctx = document.getElementById(`chart-${vm.id}`).getContext('2d');
+            const gradient = ctx.createLinearGradient(0, 0, 0, 160);
+            gradient.addColorStop(0, 'rgba(0, 210, 255, 0.4)');
+            gradient.addColorStop(1, 'rgba(0, 210, 255, 0)');
+
+            charts[vm.id] = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: Array(20).fill(''),
+                    datasets: [{
+                        label: 'LATENCY (MS)',
+                        data: vm.history,
+                        borderColor: '#00d2ff',
+                        backgroundColor: gradient,
+                        fill: true,
+                        tension: 0.4,
+                        borderWidth: 3,
+                        pointRadius: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: {
+                            display: false,
+                            min: 0,
+                            grid: { display: false }
+                        },
+                        x: { display: false }
+                    }
+                }
+            });
+        }
+
+        function checkAlerts(vms) {
+            vms.forEach(vm => {
+                if (vm.resources.disk > 90) {
+                    showToast(`${vm.name}: CRITICAL DISK USAGE DETECTED [${vm.resources.disk}%]`);
+                }
+            });
+        }
+
+        function showToast(msg) {
+            if (document.querySelector('.toast')) return; // Prevent spam
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = 'toast';
+            toast.innerHTML = `<i data-lucide="alert-octagon"></i> <span>${msg}</span>`;
+            container.appendChild(toast);
+            lucide.createIcons();
+            setTimeout(() => toast.remove(), 4000);
+        }
+
+        async function downloadChart(id) {
+            const canvas = document.getElementById(`chart-${id}`);
+            const link = document.createElement('a');
+            link.download = `TELEMETRY_LOG_${id}.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+            Swal.fire({
+                title: 'DATA EXPORTED',
+                text: 'Telemetry logs saved to local storage',
+                icon: 'success',
+                background: '#0d1117',
+                color: '#fff',
+                confirmButtonColor: '#00d2ff'
+            });
+        }
+
+        async function deleteVm(id) {
+            const res = await Swal.fire({
+                title: 'DISCONNECT NODE?',
+                text: "Telemetry link will be permanently severed.",
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#ff007a',
+                cancelButtonColor: '#94a3b8',
+                confirmButtonText: 'YES, DISCONNECT',
+                background: '#0d1117',
+                color: '#fff'
+            });
+
+            if (res.isConfirmed) {
+                await fetch(`/api/vms/${id}`, { method: 'DELETE' });
+                document.getElementById(`vm-${id}`).remove();
+                delete charts[id];
+            }
+        }
+
+        document.getElementById('addVmForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const data = {
+                name: document.getElementById('vmName').value,
+                ip: document.getElementById('vmIp').value,
+                type: document.getElementById('vmType').value,
+                os: document.getElementById('vmOs').value
+            };
+
+            await fetch('/api/vms', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+
+            toggleModal(false);
+            document.getElementById('addVmForm').reset();
+            fetchStatus();
+            Swal.fire({
+                title: 'NODE REGISTERED',
+                text: 'Instance connected to central telemetry',
+                icon: 'success',
+                background: '#0d1117',
+                color: '#fff'
+            });
+        };
+
+        fetchStatus();
+        setInterval(fetchStatus, 3000);
+    </script>
+</body>
+
+</html>
