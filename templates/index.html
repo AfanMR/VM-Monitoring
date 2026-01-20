@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>VM Monitoring | Grafana Intelligence</title>
+    <title>VM Monitoring | Virtualization Dashboard</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
@@ -18,66 +18,108 @@
                 <h1>VM<span>Monitoring</span></h1>
                 <div class="subtitle">
                     <div class="live-pulse"></div>
-                    DIREKTORAT DATA DAN KOMPUTASI
+                    VIRTUALIZATION INFRASTRUCTURE DASHBOARD
                 </div>
             </div>
             <button class="add-btn" onclick="toggleModal(true)">
-                <i data-lucide="plus"></i> REGISTER NODE
+                <i data-lucide="plus"></i> CREATE VM
             </button>
         </header>
 
-        <!-- Grafana Style Stats Panels -->
+        <!-- Global Stats -->
         <div class="stats-overview">
             <div class="stat-card">
                 <div id="stat-total" class="stat-value">0</div>
-                <div class="stat-label">Total Managed Nodes</div>
+                <div class="stat-label">Total VMs</div>
             </div>
             <div class="stat-card">
                 <div id="stat-online" class="stat-value stat-success">0</div>
-                <div class="stat-label">Active Connections</div>
+                <div class="stat-label">Running</div>
             </div>
             <div class="stat-card">
-                <div id="stat-latency" class="stat-value">0ms</div>
-                <div class="stat-label">Avg Global Latency</div>
+                <div id="stat-vcpu" class="stat-value">0</div>
+                <div class="stat-label">Total vCPUs</div>
             </div>
-            <div class="stat-card stat-alert-card">
-                <div id="stat-alerts" class="stat-value stat-alert">0</div>
-                <div class="stat-label">Active System Alerts</div>
+            <div class="stat-card">
+                <div id="stat-mem" class="stat-value">0 GB</div>
+                <div class="stat-label">Total Memory</div>
             </div>
         </div>
 
-        <div id="vm-grid" class="dashboard-grid">
-            <!-- Dynamic Nodes -->
+        <!-- Storage Report -->
+        <div class="storage-section">
+            <div class="section-title">
+                <i data-lucide="hard-drive"></i> STORAGE POOLS (PDF REPORT)
+            </div>
+            <table class="storage-table">
+                <thead>
+                    <tr>
+                        <th>STORAGE NAME</th>
+                        <th>CAPACITY</th>
+                        <th>USAGE</th>
+                        <th>UTILIZATION</th>
+                    </tr>
+                </thead>
+                <tbody id="storage-body"></tbody>
+            </table>
         </div>
+
+        <div id="vm-grid" class="dashboard-grid"></div>
     </div>
 
-    <!-- Register Modal -->
+    <!-- Create VM Modal -->
     <div id="addModal" class="modal">
         <div class="modal-content">
-            <h2>Register New Instance</h2>
+            <h2>Create Virtual Machine</h2>
             <form id="addVmForm">
                 <div class="input-group">
-                    <label>Node Designation</label>
-                    <input type="text" id="vmName" placeholder="e.g. Cluster-Alpha-01" required>
+                    <label>VM Name</label>
+                    <input type="text" id="vmName" placeholder="e.g. prod-web-01" required>
                 </div>
                 <div class="input-group">
-                    <label>Network Address (IP/Host)</label>
-                    <input type="text" id="vmIp" placeholder="10.0.0.125" required>
+                    <label>IP Address / Hostname</label>
+                    <input type="text" id="vmIp" placeholder="192.168.1.100" required>
                 </div>
                 <div class="input-group">
-                    <label>Operational Environment</label>
-                    <select id="vmType">
-                        <option value="Production">Main Production</option>
-                        <option value="Staging">Internal Staging</option>
-                        <option value="Development">Sandbox Dev</option>
+                    <label>Operating System</label>
+                    <input type="text" id="vmOs" placeholder="Ubuntu 22.04 LTS" required>
+                </div>
+                <div class="input-group">
+                    <label>Hypervisor</label>
+                    <select id="vmHypervisor">
+                        <option value="VMware ESXi 8.0">VMware ESXi 8.0</option>
+                        <option value="Microsoft Hyper-V">Microsoft Hyper-V</option>
+                        <option value="Proxmox VE">Proxmox VE</option>
+                        <option value="KVM/QEMU">KVM/QEMU</option>
+                        <option value="Oracle VirtualBox">Oracle VirtualBox</option>
+                        <option value="Citrix Hypervisor">Citrix Hypervisor</option>
                     </select>
                 </div>
-                <div class="input-group">
-                    <label>Ecosystem / OS</label>
-                    <input type="text" id="vmOs" placeholder="Ubuntu 24.04 LTS" required>
+                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px;">
+                    <div class="input-group">
+                        <label>vCPUs</label>
+                        <input type="number" id="vmVcpu" value="2" min="1" max="64">
+                    </div>
+                    <div class="input-group">
+                        <label>Memory (GB)</label>
+                        <input type="number" id="vmMemory" value="4" min="1" max="512">
+                    </div>
+                    <div class="input-group">
+                        <label>Disk (GB)</label>
+                        <input type="number" id="vmDisk" value="50" min="10" max="2000">
+                    </div>
                 </div>
-                <button type="submit" class="add-btn" style="width: 100%; justify-content: center; margin-top: 2rem;">
-                    DEPLOY AGENT
+                <div class="input-group">
+                    <label>Environment</label>
+                    <select id="vmType">
+                        <option value="Production">Production</option>
+                        <option value="Staging">Staging</option>
+                        <option value="Development">Development</option>
+                        <option value="Testing">Testing</option>
+                    </select>
+                </div>
+                <button type="submit" class="add-btn" style="width: 100%; justify-content: center; margin-top: 1.5rem;">
+                    <i data-lucide="server"></i> PROVISION VM
                 </button>
                 <button type="button" class="action-btn"
                     style="width: 100%; margin-top: 1rem; border: none; background: transparent;"
@@ -96,37 +138,53 @@
 
         function toggleModal(show) {
             document.getElementById('addModal').style.display = show ? 'flex' : 'none';
+            if (show) lucide.createIcons();
         }
 
         async function fetchStatus() {
             try {
                 const response = await fetch('/api/status');
-                const vms = await response.json();
-                updateGlobalStats(vms);
-                renderVMs(vms);
-                checkAlerts(vms);
-            } catch (e) { console.error("Telemetry failure", e); }
+                const data = await response.json();
+                updateGlobalStats(data.vms);
+                renderStorage(data.storage);
+                renderVMs(data.vms);
+            } catch (e) { console.error("Sync failure", e); }
         }
 
         function updateGlobalStats(vms) {
-            const total = vms.length;
-            const online = vms.filter(v => v.status === 'Online').length;
-            const avgLat = vms.length ? (vms.reduce((acc, v) => acc + (v.latency || 0), 0) / vms.length).toFixed(1) : 0;
-            const alerts = vms.filter(v => v.resources.disk > 90 || v.status === 'Offline').length;
+            const running = vms.filter(v => v.state === 'running' && v.status === 'Online').length;
+            const totalVcpu = vms.reduce((acc, v) => acc + (v.vcpu || 0), 0);
+            const totalMem = vms.reduce((acc, v) => acc + (v.memory_gb || 0), 0);
 
-            document.getElementById('stat-total').innerText = total;
-            document.getElementById('stat-online').innerText = online;
-            document.getElementById('stat-latency').innerText = avgLat + 'ms';
-            document.getElementById('stat-alerts').innerText = alerts;
+            document.getElementById('stat-total').innerText = vms.length;
+            document.getElementById('stat-online').innerText = running;
+            document.getElementById('stat-vcpu').innerText = totalVcpu;
+            document.getElementById('stat-mem').innerText = totalMem + ' GB';
+        }
 
-            const alertCard = document.querySelector('.stat-alert-card');
-            if (alerts > 0) alertCard.classList.add('stat-alert');
-            else alertCard.classList.remove('stat-alert');
+        function renderStorage(storage) {
+            const body = document.getElementById('storage-body');
+            body.innerHTML = '';
+            storage.forEach(s => {
+                const colorClass = s.percentage > 90 ? 'pct-danger' : (s.percentage > 75 ? 'pct-warning' : '');
+                body.innerHTML += `
+                    <tr>
+                        <td><strong>${s.name}</strong></td>
+                        <td>${s.capacity}</td>
+                        <td>${s.usage}</td>
+                        <td>
+                            <div class="pct-bar-container">
+                                <div class="pct-bar-fill ${colorClass}" style="width: ${s.percentage}%"></div>
+                            </div>
+                            ${s.percentage.toFixed(1)}%
+                        </td>
+                    </tr>
+                `;
+            });
         }
 
         function renderVMs(vms) {
             const grid = document.getElementById('vm-grid');
-
             vms.forEach(vm => {
                 let card = document.getElementById(`vm-${vm.id}`);
                 if (!card) {
@@ -148,28 +206,52 @@
                 <div class="vm-header">
                     <div>
                         <div class="vm-title">${vm.name}</div>
-                        <div class="vm-ip"><i data-lucide="globe" size="14"></i> ${vm.ip} <span class="type-tag">${vm.type}</span></div>
+                        <div class="vm-ip">
+                            <i data-lucide="globe" size="14"></i> ${vm.ip}
+                            <span class="type-tag">${vm.type}</span>
+                            <span class="hypervisor-badge">${vm.hypervisor}</span>
+                        </div>
                     </div>
-                    <div id="status-${vm.id}" class="status-badge">SYNCING...</div>
+                    <div id="state-${vm.id}" class="vm-state state-${vm.state}">
+                        <span class="state-dot"></span>
+                        <span id="state-text-${vm.id}">${vm.state.toUpperCase()}</span>
+                    </div>
+                </div>
+
+                <div class="vm-specs">
+                    <div class="spec-item">
+                        <div class="spec-value">${vm.vcpu}</div>
+                        <div class="spec-label">vCPU</div>
+                    </div>
+                    <div class="spec-item">
+                        <div class="spec-value">${vm.memory_gb}</div>
+                        <div class="spec-label">RAM (GB)</div>
+                    </div>
+                    <div class="spec-item">
+                        <div class="spec-value">${vm.disk_gb}</div>
+                        <div class="spec-label">Disk (GB)</div>
+                    </div>
+                    <div class="spec-item">
+                        <div class="spec-value" id="latency-${vm.id}">--</div>
+                        <div class="spec-label">Latency</div>
+                    </div>
+                </div>
+
+                <div class="uptime-display">
+                    <i data-lucide="clock" size="14"></i>
+                    <span>Uptime: <strong id="uptime-${vm.id}">${vm.uptime}</strong></span>
                 </div>
 
                 <div class="gauges-row">
                     <div class="gauge-item">
                         <canvas id="gauge-cpu-${vm.id}" class="gauge-canvas"></canvas>
                         <div class="gauge-label" id="cpu-label-${vm.id}">0%</div>
-                        <div class="gauge-title">CPU LOAD</div>
+                        <div class="gauge-title">CPU</div>
                     </div>
                     <div class="gauge-item">
                         <canvas id="gauge-ram-${vm.id}" class="gauge-canvas"></canvas>
                         <div class="gauge-label" id="ram-label-${vm.id}">0%</div>
-                        <div class="gauge-title">MEM USAGE</div>
-                    </div>
-                </div>
-
-                <div class="usage-container">
-                    <div class="usage-item">
-                        <div class="usage-info"><span>STORAGE CAPACITY</span><span id="disk-val-${vm.id}">0%</span></div>
-                        <div class="progress-bar"><div id="disk-bar-${vm.id}" class="progress-fill fill-disk" style="width: 0%"></div></div>
+                        <div class="gauge-title">RAM</div>
                     </div>
                 </div>
 
@@ -177,12 +259,24 @@
                     <canvas id="chart-${vm.id}"></canvas>
                 </div>
 
-                <div class="card-actions">
-                    <button class="action-btn" onclick="downloadChart(${vm.id})">
-                        <i data-lucide="download-cloud" size="16"></i> EXPORT
+                <div class="vm-controls">
+                    <button class="control-btn start" onclick="vmAction(${vm.id}, 'start')" title="Start">
+                        <i data-lucide="play" size="14"></i>
                     </button>
-                    <button class="action-btn btn-delete" onclick="deleteVm(${vm.id})">
-                        <i data-lucide="trash" size="16"></i> REMOVE
+                    <button class="control-btn stop" onclick="vmAction(${vm.id}, 'stop')" title="Stop">
+                        <i data-lucide="square" size="14"></i>
+                    </button>
+                    <button class="control-btn restart" onclick="vmAction(${vm.id}, 'restart')" title="Restart">
+                        <i data-lucide="rotate-cw" size="14"></i>
+                    </button>
+                    <button class="control-btn" onclick="vmAction(${vm.id}, 'suspend')" title="Suspend">
+                        <i data-lucide="pause" size="14"></i>
+                    </button>
+                    <button class="control-btn" onclick="downloadChart(${vm.id})" title="Export">
+                        <i data-lucide="download" size="14"></i>
+                    </button>
+                    <button class="control-btn stop" onclick="deleteVm(${vm.id})" title="Delete">
+                        <i data-lucide="trash-2" size="14"></i>
                     </button>
                 </div>
             `;
@@ -190,24 +284,20 @@
         }
 
         function updateCard(vm) {
-            const statusEl = document.getElementById(`status-${vm.id}`);
-            statusEl.innerText = vm.status.toUpperCase();
-            statusEl.className = `status-badge ${vm.status === 'Online' ? 'status-online' : 'status-offline'}`;
+            const stateEl = document.getElementById(`state-${vm.id}`);
+            stateEl.className = `vm-state state-${vm.state}`;
+            document.getElementById(`state-text-${vm.id}`).innerText = vm.state.toUpperCase();
+
+            document.getElementById(`latency-${vm.id}`).innerText = vm.status === 'Online' ? vm.latency + 'ms' : '--';
+            document.getElementById(`uptime-${vm.id}`).innerText = vm.uptime;
 
             document.getElementById(`cpu-label-${vm.id}`).innerText = vm.resources.cpu + '%';
             document.getElementById(`ram-label-${vm.id}`).innerText = vm.resources.ram + '%';
-            document.getElementById(`disk-val-${vm.id}`).innerText = vm.resources.disk + '%';
-            document.getElementById(`disk-bar-${vm.id}`).style.width = vm.resources.disk + '%';
 
-            // Update Gauges
             if (gauges[vm.id]) {
-                const cpuColor = vm.resources.cpu > 80 ? '#ff007a' : '#00d2ff';
-                const ramColor = vm.resources.ram > 80 ? '#ff007a' : '#7f00ff';
-
-                updateGauge(gauges[vm.id].cpu, vm.resources.cpu, cpuColor);
-                updateGauge(gauges[vm.id].ram, vm.resources.ram, ramColor);
+                updateGauge(gauges[vm.id].cpu, vm.resources.cpu, vm.resources.cpu > 80 ? '#ff007a' : '#00d2ff');
+                updateGauge(gauges[vm.id].ram, vm.resources.ram, vm.resources.ram > 80 ? '#ff007a' : '#7f00ff');
             }
-
             if (charts[vm.id]) {
                 charts[vm.id].data.datasets[0].data = vm.history;
                 charts[vm.id].update('none');
@@ -234,12 +324,7 @@
                         rotation: 240,
                     }]
                 },
-                options: {
-                    cutout: '80%',
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: { legend: { display: false }, tooltip: { enabled: false } }
-                }
+                options: { cutout: '80%', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { enabled: false } } }
             });
         }
 
@@ -251,76 +336,68 @@
 
         function initChart(vm) {
             const ctx = document.getElementById(`chart-${vm.id}`).getContext('2d');
-            const gradient = ctx.createLinearGradient(0, 0, 0, 160);
-            gradient.addColorStop(0, 'rgba(0, 210, 255, 0.4)');
-            gradient.addColorStop(1, 'rgba(0, 210, 255, 0)');
-
             charts[vm.id] = new Chart(ctx, {
                 type: 'line',
                 data: {
                     labels: Array(20).fill(''),
                     datasets: [{
-                        label: 'LATENCY (MS)',
                         data: vm.history,
                         borderColor: '#00d2ff',
-                        backgroundColor: gradient,
+                        backgroundColor: 'rgba(0, 210, 255, 0.1)',
                         fill: true,
                         tension: 0.4,
                         borderWidth: 2,
                         pointRadius: 0
                     }]
                 },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: { legend: { display: false } },
-                    scales: {
-                        y: { display: false, min: 0 },
-                        x: { display: false }
-                    }
-                }
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { display: false, min: 0 }, x: { display: false } } }
             });
         }
 
-        function checkAlerts(vms) {
-            vms.forEach(vm => {
-                if (vm.resources.disk > 90) {
-                    showToast(`${vm.name}: CRITICAL DISK USAGE DETECTED [${vm.resources.disk}%]`);
-                }
+        async function vmAction(id, action) {
+            const res = await fetch(`/api/vms/${id}/action`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action })
             });
+            const data = await res.json();
+            if (data.status === 'success') {
+                showToast(`VM action '${action}' executed successfully`);
+                fetchStatus();
+            }
         }
 
         function showToast(msg) {
-            if (document.querySelector('.toast')) return;
-            const container = document.getElementById('toast-container');
-            const toast = document.createElement('div');
-            toast.className = 'toast';
-            toast.innerHTML = `<i data-lucide="alert-octagon"></i> <span>${msg}</span>`;
-            container.appendChild(toast);
-            lucide.createIcons();
-            setTimeout(() => toast.remove(), 4000);
+            Swal.fire({
+                toast: true,
+                position: 'bottom-end',
+                icon: 'success',
+                title: msg,
+                showConfirmButton: false,
+                timer: 2000,
+                background: '#0d1117',
+                color: '#fff'
+            });
         }
 
-        async function downloadChart(id) {
+        function downloadChart(id) {
             const canvas = document.getElementById(`chart-${id}`);
             const link = document.createElement('a');
-            link.download = `TELEMETRY_LOG_${id}.png`;
+            link.download = `vm_${id}_metrics.png`;
             link.href = canvas.toDataURL('image/png');
             link.click();
         }
 
         async function deleteVm(id) {
             const res = await Swal.fire({
-                title: 'DISCONNECT NODE?',
+                title: 'Delete VM?',
+                text: 'This will permanently remove the VM from monitoring.',
                 icon: 'warning',
                 showCancelButton: true,
                 confirmButtonColor: '#ff007a',
-                cancelButtonColor: '#94a3b8',
-                confirmButtonText: 'YES, REMOVE',
                 background: '#0d1117',
                 color: '#fff'
             });
-
             if (res.isConfirmed) {
                 await fetch(`/api/vms/${id}`, { method: 'DELETE' });
                 document.getElementById(`vm-${id}`).remove();
@@ -334,19 +411,22 @@
             const data = {
                 name: document.getElementById('vmName').value,
                 ip: document.getElementById('vmIp').value,
-                type: document.getElementById('vmType').value,
-                os: document.getElementById('vmOs').value
+                os: document.getElementById('vmOs').value,
+                hypervisor: document.getElementById('vmHypervisor').value,
+                vcpu: document.getElementById('vmVcpu').value,
+                memory_gb: document.getElementById('vmMemory').value,
+                disk_gb: document.getElementById('vmDisk').value,
+                type: document.getElementById('vmType').value
             };
-
             await fetch('/api/vms', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(data)
             });
-
             toggleModal(false);
             document.getElementById('addVmForm').reset();
             fetchStatus();
+            showToast('VM provisioned successfully!');
         };
 
         fetchStatus();

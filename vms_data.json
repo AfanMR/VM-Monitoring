@@ -1,1 +1,1 @@
-[{"id": 1, "name": "Web Server (Linux)", "ip": "127.0.0.1", "os": "Ubuntu 22.04", "type": "Production"}, {"id": 2, "name": "Database Server", "ip": "8.8.8.8", "os": "CentOS 7", "type": "Staging"}]
+[]
